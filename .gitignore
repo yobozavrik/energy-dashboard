@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+data/*.db
+data/*.db-wal
+data/*.db-shm
+logs/*.log*
+backups/
+_backups/
+bin/
+graphify-out/
