@@ -20,6 +20,7 @@ from .core.tg_auth import (
     SESSION_TTL_SEC,
     check_request_auth,
     check_ws_auth,
+    is_same_origin,
     create_session_token,
     parse_allowed_ids,
     verify_telegram_init_data,
@@ -400,6 +401,11 @@ _PUBLIC_API_PATHS = {"/api/health", "/api/auth/telegram"}
 @app.middleware("http")
 async def telegram_auth_middleware(request: Request, call_next):
     path = request.url.path
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not is_same_origin(
+        request.headers, str(db.get_all_settings().get("tg_webapp_url") or "")
+    ):
+        # CSRF: browsers always send Origin on cross-site POST/DELETE; reject foreign origins
+        return JSONResponse({"ok": False, "error": "Cross-origin request blocked"}, status_code=403)
     if path.startswith("/api/") and path not in _PUBLIC_API_PATHS:
         settings = db.get_all_settings()
         ok, reason = check_request_auth(request, settings)

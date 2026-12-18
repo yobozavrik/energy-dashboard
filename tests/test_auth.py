@@ -72,3 +72,29 @@ def test_local_request_detection():
 def test_parse_allowed_ids():
     assert parse_allowed_ids("1, 2;3 x") == {1, 2, 3}
     assert parse_allowed_ids("") == set()
+
+
+def test_dns_rebinding_host_not_trusted():
+    from energy_dashboard.core.tg_auth import is_trusted_local
+
+    assert is_trusted_local("192.168.1.5", {"host": "192.168.1.10:8090"})
+    assert is_trusted_local("127.0.0.1", {"host": "localhost:8090"})
+    assert is_trusted_local("192.168.1.5", {"host": "energy.local:8090"})
+    assert not is_trusted_local("192.168.1.5", {"host": "evil.example.com:8090"})
+
+
+def test_cross_origin_not_trusted():
+    from energy_dashboard.core.tg_auth import is_trusted_local
+
+    h = {"host": "192.168.1.10:8090", "origin": "https://evil.example.com"}
+    assert not is_trusted_local("192.168.1.5", h)
+    h_same = {"host": "192.168.1.10:8090", "origin": "http://192.168.1.10:8090"}
+    assert is_trusted_local("192.168.1.5", h_same)
+
+
+def test_webapp_origin_allowed_when_host_rewritten():
+    from energy_dashboard.core.tg_auth import is_same_origin
+
+    h = {"host": "127.0.0.1:8090", "origin": "https://energy.example.com"}
+    assert not is_same_origin(h)
+    assert is_same_origin(h, "https://energy.example.com")

@@ -3,10 +3,11 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import secrets
 import time
 from typing import Any, Dict, Optional, Set, Tuple
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import Request, WebSocket
 
@@ -54,6 +55,64 @@ def is_local_request(client_host: Optional[str], headers: Any) -> bool:
         return ip.is_loopback or ip.is_private
     except ValueError:
         return client_host in ("localhost", "127.0.0.1", "::1")
+
+
+_SAFE_HOST_SUFFIXES = (".local", ".lan", ".home.arpa", ".internal")
+
+
+def _host_only(value: str) -> str:
+    """'Host' header or URL -> lowercase hostname without port/brackets."""
+    v = (value or "").strip().lower()
+    if not v:
+        return ""
+    if "://" in v:
+        return (urlsplit(v).hostname or "").lower()
+    if v.startswith("["):
+        return v[1:].split("]", 1)[0]
+    return v.rsplit(":", 1)[0] if v.count(":") == 1 else v
+
+
+def _extra_allowed_hosts() -> Set[str]:
+    return {h.strip().lower() for h in os.getenv("EXTRA_ALLOWED_HOSTS", "").split(",") if h.strip()}
+
+
+def is_safe_local_host(host_header: str) -> bool:
+    """Host names under which LAN trust may apply (blocks DNS-rebinding via attacker domains)."""
+    host = _host_only(host_header)
+    if not host:
+        return False
+    if host in ("localhost",) or host in _extra_allowed_hosts():
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    return "." not in host or host.endswith(_SAFE_HOST_SUFFIXES)
+
+
+def is_same_origin(headers: Any, webapp_url: str = "") -> bool:
+    """Browser requests carry Origin; it must be our own host (or the configured Mini App URL host)."""
+    origin = headers.get("origin")
+    if not origin:
+        return True  # non-browser clients (curl, scripts) and same-origin GET navigations
+    if origin == "null":
+        return False
+    o_host = _host_only(origin)
+    if o_host == _host_only(headers.get("host") or ""):
+        return True
+    if webapp_url and o_host == _host_only(webapp_url):
+        return True  # tunnel/proxy may rewrite Host; the public Mini App origin stays allowed
+    return o_host in _extra_allowed_hosts()
+
+
+def is_trusted_local(client_host: Optional[str], headers: Any) -> bool:
+    """LAN trust requires a direct local client, a non-rebinding Host, and a same-origin browser context."""
+    return (
+        is_local_request(client_host, headers)
+        and is_safe_local_host(headers.get("host") or "")
+        and is_same_origin(headers)
+    )
 
 
 def verify_telegram_init_data(
@@ -148,7 +207,7 @@ def verify_session_token(token: str, bot_token: str, allowed_ids: Set[int]) -> O
 def check_request_auth(request: Request, settings: Dict[str, Any]) -> Tuple[bool, str]:
     """Return (authorized, reason) for an HTTP request."""
     client_host = request.client.host if request.client else None
-    if is_local_request(client_host, request.headers):
+    if is_trusted_local(client_host, request.headers):
         return True, "local"
 
     if not settings.get("tg_auth_required_external", True):
@@ -175,7 +234,9 @@ def check_request_auth(request: Request, settings: Dict[str, Any]) -> Tuple[bool
 def check_ws_auth(websocket: WebSocket, settings: Dict[str, Any]) -> Tuple[bool, str]:
     """Return (authorized, reason) for a WebSocket connection."""
     client_host = websocket.client.host if websocket.client else None
-    if is_local_request(client_host, websocket.headers):
+    if not is_same_origin(websocket.headers, str(settings.get("tg_webapp_url") or "")):
+        return False, "Cross-origin WebSocket"
+    if is_trusted_local(client_host, websocket.headers):
         return True, "local"
 
     if not settings.get("tg_auth_required_external", True):

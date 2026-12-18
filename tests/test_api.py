@@ -69,3 +69,25 @@ def test_current_preset_guard(app_mod):
     c = local_client(app_mod)
     r = c.post("/api/ev/current", json={"amps": 32}).json()
     assert r["ok"] is False
+
+
+def test_cross_origin_post_blocked(app_mod):
+    c = local_client(app_mod)
+    r = c.post("/api/system/backup", headers={"Origin": "https://evil.example.com"})
+    assert r.status_code == 403
+    r = c.post("/api/settings", json={"outage_group": 2}, headers={"Origin": "http://testserver"})
+    assert r.status_code == 200
+
+
+def test_rebinding_host_requires_auth(app_mod):
+    c = TestClient(app_mod.app, base_url="http://evil.example.com", client=("127.0.0.1", 50000))
+    assert c.get("/api/live").status_code == 401
+
+
+def test_cross_origin_websocket_rejected(app_mod):
+    from starlette.websockets import WebSocketDisconnect
+
+    c = local_client(app_mod)
+    with pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/ws/live", headers={"Origin": "https://evil.example.com"}) as ws:
+            ws.receive_json()
