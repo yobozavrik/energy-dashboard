@@ -1,20 +1,21 @@
-# Технический долг и бэклог улучшений (Home Energy Dashboard)
+# Технічний борг і беклог покращень
 
-## 1. Аудит доступов и действий пользователей (`access_audit`)
-- **Статус:** запланировано (`2026-12-05`)
-- **Суть:** фиксировать в отдельной таблице `access_audit` в `data/energy.db`:
-  - входы в Telegram Mini App (`POST /api/auth/telegram` — `user.id`, `username`, `first_name`, IP, timestamp);
-  - команды и inline-действия в Telegram-боте (`tg_bot.py`);
-  - действия управления (`POST /api/ev/control`, `POST /api/ev/current`, `POST /api/ev/timers`, `POST /api/settings`, `POST /api/system/backup`) с указанием инициатора (`tg:<user_id>` или `lan:<ip>`).
-- **UI:** компактная таблица последних входов/действий в разделе **Події (`#alerts`)** или **Налаштування (`#settings`)**.
+## 1. Аудит доступів і дій користувачів (`access_audit`)
+- **Статус:** заплановано.
+- **Суть:** фіксувати в окремій таблиці `access_audit`:
+  - входи в Telegram Mini App (`POST /api/auth/telegram` — `user.id`, IP, час);
+  - команди та inline-дії в Telegram-боті;
+  - дії керування (`POST /api/ev/control`, `/api/ev/current`, `/api/ev/timers`, `/api/settings`, `/api/system/backup`) з ініціатором (`tg:<user_id>` або `lan:<ip>`).
+- **UI:** компактна таблиця останніх входів і дій у розділі **Події** або **Налаштування**.
 
-## 2. Постоянный HTTPS-домен Cloudflare Named Tunnel (`CF_TUNNEL_TOKEN`)
-- **Статус:** инфраструктурная опция (поддержка в `scripts/android/start_energy.sh` уже реализована)
-- **Суть:** прописать `CF_TUNNEL_TOKEN` и `CF_TUNNEL_URL` в `.env` на Android-сервере, чтобы исключить смену `*.trycloudflare.com` URL и `Error 1033` при перезапусках `cloudflared`.
+## 2. Нейтральні ідентифікатори слотів зарядок
+- **Статус:** заплановано.
+- **Суть:** внутрішні ключі слотів `ford` / `bmw` (БД, API, CSS-класи, функції JS) — історичні. Відображувані назви вже беруться з налаштувань, але для чистоти коду варто перейти на `ev1` / `ev2` з міграцією наявних записів `charger_id`.
 
-## 3. Фото автомобилей в разделе `#ev` (Ford Mach-E + BMW)
-- **Статус:** макеты подготовлены, ожидает выбора варианта (Вариант 1 / 2 / 3) и фото BMW.
+## 3. Постійний HTTPS-домен (Cloudflare Named Tunnel)
+- **Статус:** інфраструктурна опція (підтримку в `scripts/android/start_energy.sh` уже реалізовано).
+- **Суть:** задати `CF_TUNNEL_TOKEN` і `CF_TUNNEL_URL` у `.env`, щоб адреса Mini App не змінювалася після перезапуску `cloudflared`.
 
-## 4. Телеметрия АКБ телефона-сервера (`Termux:API`)
-- **Статус:** опционально (`collectors/host_health.py` уже поддерживает `termux-battery-status`)
-- **Суть:** на Android 16 без Root прямой доступ к `/sys/class/power_supply/battery/*` закрыт SELinux (`Permission denied`). Для отображения заряда и температуры самого Android-сервер достаточно установить APK `Termux:API` + `pkg install termux-api`.
+## 4. Телеметрія батареї телефона-сервера (`Termux:API`)
+- **Статус:** опційно (`collectors/host_health.py` уже підтримує `termux-battery-status`).
+- **Суть:** на новіших Android без root прямий доступ до `/sys/class/power_supply/battery/*` закритий SELinux. Для показу заряду й температури телефона-сервера встановіть APK `Termux:API` і `pkg install termux-api`.

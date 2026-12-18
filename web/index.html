@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Home Energy — Deye &amp; Зарядка Ford</title>
+  <title>Home Energy — Deye &amp; EV</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -50,7 +50,7 @@
     <!-- ==================== VIEW 0: POWER FLOW + WEATHER + OUTAGES OVERVIEW ==================== -->
     <main id="view-overview" class="view active">
       <div class="overview-grid">
-        <!-- 1. Live Power Flow (Deye Cloud Isometric + Ford & Перегляд) -->
+        <!-- 1. Live Power Flow (Deye Cloud Isometric + EV & Перегляд) -->
         <div class="reui-frame ov-c4 ov-pf-frame" id="ov-pf-frame">
           <div class="reui-card ov-card ov-pf-card">
             <div class="ov-head">
@@ -62,6 +62,7 @@
                 </div>
               </div>
               <div class="pf-head-badges">
+                <span class="reui-badge" id="pf-fresh-badge" title="Свіжість даних інвертора">—</span>
                 <span class="reui-badge" id="pf-mode-badge">Очікування...</span>
               </div>
             </div>
@@ -125,13 +126,89 @@
           </div>
         </div>
 
+        <!-- 1b. Forecast: autonomy, night, charge, headroom, outage readiness -->
+        <div class="reui-frame ov-span-full" id="fc-frame">
+          <div class="reui-card ov-card fc-card">
+            <div class="ov-head">
+              <div class="ov-title-row">
+                <span class="icon-badge emerald"><i data-lucide="hourglass"></i></span>
+                <span class="ov-title">Прогноз запасу енергії</span>
+              </div>
+              <span class="reui-badge" id="fc-badge">—</span>
+            </div>
+            <div class="fc-grid">
+              <div class="fc-tile">
+                <span class="fc-lbl">Запас ходу <small>до резерву</small></span>
+                <strong class="fc-val" id="fc-aut-now">—</strong>
+                <span class="fc-sub" id="fc-aut-range">—</span>
+                <span class="fc-sub" id="fc-aut-avg">—</span>
+                <div class="fc-bar" aria-hidden="true"><div id="fc-aut-bar"></div></div>
+                <span class="fc-note" id="fc-aut-note">—</span>
+              </div>
+              <div class="fc-tile">
+                <span class="fc-lbl">Вистачить до ранку? <small id="fc-night-until"></small></span>
+                <strong class="fc-val" id="fc-night-val">—</strong>
+                <span class="fc-sub" id="fc-night-sub">—</span>
+                <span class="fc-note" id="fc-night-note">—</span>
+              </div>
+              <div class="fc-tile">
+                <span class="fc-lbl">Заряд до 100 %</span>
+                <strong class="fc-val" id="fc-chg-now">—</strong>
+                <span class="fc-sub" id="fc-chg-avg">—</span>
+                <span class="fc-sub" id="fc-chg-grid">—</span>
+                <span class="fc-note" id="fc-chg-note">—</span>
+              </div>
+              <div class="fc-tile">
+                <span class="fc-lbl">Що ще можна ввімкнути</span>
+                <strong class="fc-val" id="fc-head-val">—</strong>
+                <span class="fc-sub" id="fc-head-sub">—</span>
+                <div class="fc-bar" aria-hidden="true"><div id="fc-head-bar"></div></div>
+                <span class="fc-note">Ліміт інвертора, не враховує пускові струми</span>
+              </div>
+            </div>
+            <div class="fc-outages">
+              <div class="fc-sec-head">Готовність до відключень за графіком</div>
+              <ul class="fc-out-list" id="fc-out-list"><li class="muted">Немає даних графіка</li></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1c. Energy mix & money -->
+        <div class="reui-frame ov-span-full" id="eco-frame">
+          <div class="reui-card ov-card eco-card">
+            <div class="ov-head">
+              <div class="ov-title-row">
+                <span class="icon-badge amber"><i data-lucide="sun"></i></span>
+                <span class="ov-title">Незалежність і «Сонце в гривнях»</span>
+              </div>
+              <span class="reui-badge" id="eco-offgrid-badge">—</span>
+            </div>
+            <div class="eco-mix">
+              <div class="eco-mix-bar" id="eco-mix-bar" role="img" aria-label="Джерела споживання за сьогодні">
+                <span class="mix-sun" style="width:0"></span><span class="mix-bat" style="width:0"></span><span class="mix-grid" style="width:0"></span>
+              </div>
+              <div class="eco-mix-legend" id="eco-mix-legend">—</div>
+            </div>
+            <div class="eco-grid">
+              <div><span>Сьогодні</span><strong id="eco-today">—</strong><small id="eco-today-k">—</small></div>
+              <div><span>7 днів</span><strong id="eco-week">—</strong><small id="eco-week-k">—</small></div>
+              <div><span>30 днів</span><strong id="eco-month">—</strong><small id="eco-month-k">—</small></div>
+              <div><span>Рік</span><strong id="eco-year">—</strong><small id="eco-year-k">—</small></div>
+            </div>
+            <div class="ov-foot">
+              <span id="eco-payback">Окупність: вкажіть вартість станції в Налаштуваннях</span>
+              <span class="muted" id="eco-note">—</span>
+            </div>
+          </div>
+        </div>
+
         <!-- 2. Weather Chernivtsi -->
         <div class="reui-frame clickable ov-c2 ov-weather-card" data-route="weather">
           <div class="reui-card ov-card">
             <div class="ov-head">
               <div class="ov-title-row">
                 <span class="icon-badge amber" id="ov-w-ic"><i data-lucide="cloud-sun"></i></span>
-                <span class="ov-title">Погода · Чернівці</span>
+                <span class="ov-title">Погода · <span class="w-city">—</span></span>
               </div>
               <i data-lucide="arrow-up-right" class="ov-arrow"></i>
             </div>
@@ -156,7 +233,7 @@
             <div class="ov-head">
               <div class="ov-title-row">
                 <span class="icon-badge rose"><i data-lucide="zap-off"></i></span>
-                <span class="ov-title">Відключення світла · Чернівці (<span id="ov-out-grp">Група 2</span>)</span>
+                <span class="ov-title">Відключення світла · Чернівціобленерго (<span id="ov-out-grp">Група —</span>)</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span class="reui-badge warn hidden" id="ov-out-changed-badge">Графік оновлено</span>
@@ -217,7 +294,7 @@
           <div class="kpi-footer"><span>Лічильник Deye</span><span id="manual-inv-sn">SN —</span></div>
         </div></div>
         <div class="reui-frame"><div class="reui-card kpi-card">
-          <div class="kpi-top"><span class="kpi-label">Хмарність (Чернівці)</span><span class="icon-badge indigo"><i data-lucide="cloud"></i></span></div>
+          <div class="kpi-top"><span class="kpi-label">Хмарність (<span class="w-city">—</span>)</span><span class="icon-badge indigo"><i data-lucide="cloud"></i></span></div>
           <div class="kpi-main"><span class="kpi-value" id="sol-cloud">—</span><span class="kpi-unit">%</span></div>
           <div class="kpi-footer"><span>Темп. MPPT DC</span><strong id="sol-dc-temp">— °C</strong></div>
         </div></div>
@@ -341,7 +418,7 @@
       <div class="breadcrumb-bar">
         <button class="back-btn" data-route="overview"><i data-lucide="arrow-left"></i><span>Огляд</span></button>
         <span class="bc-sep">/</span>
-        <span class="bc-curr">Погода · Чернівці</span>
+        <span class="bc-curr">Погода · <span class="w-city">—</span></span>
         <div class="seg-control ml-auto">
           <button class="seg-btn active" data-w-period="today">Сьогодні (погодинно)</button>
           <button class="seg-btn" data-w-period="tomorrow">Завтра (погодинно)</button>
@@ -378,7 +455,7 @@
           <div class="card-head">
             <div>
               <div class="card-title" id="wd-chart-title">Погодинний прогноз на сьогодні: Температура (°C) та Сонячна радіація (Вт/м²)</div>
-              <div class="card-desc">Open-Meteo · координати Чернівці (48.29°N, 25.94°E)</div>
+              <div class="card-desc">Open-Meteo · місто та координати задаються в .env (WEATHER_CITY / WEATHER_LAT / WEATHER_LON)</div>
             </div>
           </div>
           <div class="chart-wrap md"><canvas id="chart-weather"></canvas></div>
@@ -552,7 +629,7 @@
           <div class="chart-wrap md"><canvas id="chart-grid-live"></canvas></div>
         </div></div>
         <div class="reui-frame"><div class="reui-card">
-          <div class="card-head"><div class="card-title">Енергія по днях (Мережа / Сонце / Зарядка Ford, кВт·год)</div></div>
+          <div class="card-head"><div class="card-title">Енергія по днях (Мережа / Сонце / Зарядки EV, кВт·год)</div></div>
           <div class="chart-wrap sm"><canvas id="chart-grid-daily"></canvas></div>
         </div></div>
         <div class="reui-frame"><div class="reui-card">
@@ -589,10 +666,10 @@
       <div class="breadcrumb-bar">
         <button class="back-btn" data-route="overview"><i data-lucide="arrow-left"></i><span>Огляд</span></button>
         <span class="bc-sep">/</span>
-        <span class="bc-curr" id="ev-view-title">Зарядка Ford</span>
+        <span class="bc-curr" id="ev-view-title">Зарядка 1</span>
         <div class="seg-control ev-switcher">
-          <button type="button" class="seg-btn active" data-ev-sel="ford" id="ev-tab-ford">🚗 Ford</button>
-          <button type="button" class="seg-btn" data-ev-sel="bmw" id="ev-tab-bmw">🚙 BMW</button>
+          <button type="button" class="seg-btn active" data-ev-sel="ford" id="ev-tab-ford">🔌 Зарядка 1</button>
+          <button type="button" class="seg-btn" data-ev-sel="bmw" id="ev-tab-bmw" hidden>🔌 Зарядка 2</button>
         </div>
         <a class="btn-outline ml-auto" id="ev-csv-link" href="/api/ev/sessions.csv" download="ev_sessions.csv"><i data-lucide="download"></i><span>Експорт CSV</span></a>
       </div>
@@ -627,7 +704,7 @@
           <div class="reui-card ford-panel">
             <div class="ford-head">
               <div>
-                <div class="card-title" id="ev-ctrl-title">Пульт керування · Зарядка Ford</div>
+                <div class="card-title" id="ev-ctrl-title">Пульт керування · Зарядка 1</div>
                 <div class="card-desc" id="ev-ctrl-desc">Локальна команда Tuya</div>
               </div>
               <span class="reui-badge" id="ev-switch-badge">—</span>
@@ -644,9 +721,9 @@
               <div class="ford-guard-top">
                 <div>
                   <div class="ford-guard-title">🛡 Пріоритет АКБ Deye 100%</div>
-                  <div class="ford-guard-sub" id="ev-guard-sub">Автостоп Ford до 100% АКБ Deye (захист вводу 24 А)</div>
+                  <div class="ford-guard-sub" id="ev-guard-sub">Автостоп зарядки до 100% АКБ Deye (захист вводу 24 А)</div>
                 </div>
-                <label class="ford-switch" title="Автоматично блокувати запуск Ford до 100% АКБ Deye">
+                <label class="ford-switch" title="Автоматично блокувати запуск зарядки до 100% АКБ Deye">
                   <input type="checkbox" id="chk-ev-guard-100" checked />
                   <span class="ford-switch-track"></span>
                 </label>
@@ -674,7 +751,7 @@
               <!-- Live Deye 6kW Load Budget Bar -->
               <div class="ford-budget-box">
                 <div class="ford-budget-head">
-                  <span>Прогноз навантаження Deye (Дім + Ford)</span>
+                  <span>Прогноз навантаження Deye (Дім + EV)</span>
                   <strong id="ev-deye-budget-txt" class="mono">— / 6.0 кВт</strong>
                 </div>
                 <div class="ford-budget-track">
@@ -683,7 +760,7 @@
               </div>
 
               <button class="btn-primary ford-apply-btn hidden" id="btn-ev-amps-apply" type="button">
-                Застосувати <span id="ev-amps-apply-lbl">16 А</span> на Зарядку Ford
+                Застосувати <span id="ev-amps-apply-lbl">16 А</span> на зарядку
               </button>
             </div>
 
@@ -711,7 +788,7 @@
             <!-- Tab A: Night Tariff 1-Click -->
             <div class="ford-tm-pane hidden" id="ev-tm-pane-night">
               <div class="ford-night-box">
-                <div class="ford-night-desc">Автоматично увімкне «Зарядка Ford» о <strong>23:00</strong> та вимкне о <strong>07:00</strong> за нічним тарифом (2.16 грн/кВт·год).</div>
+                <div class="ford-night-desc">Автоматично увімкне зарядку о <strong>23:00</strong> та вимкне о <strong>07:00</strong> за нічним тарифом (2.16 грн/кВт·год).</div>
                 <button type="button" class="btn-primary ford-full-btn" id="btn-ev-timer-night">🌙 Активувати 23:00 → 07:00</button>
               </div>
             </div>
@@ -767,7 +844,7 @@
 
       <div class="reui-frame">
         <div class="reui-card">
-          <div class="card-head"><div class="card-title">Історія сесій · Зарядка Ford</div></div>
+          <div class="card-head"><div class="card-title">Історія сесій зарядки</div></div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -787,7 +864,7 @@
       <div class="breadcrumb-bar">
         <button class="back-btn" data-route="overview"><i data-lucide="arrow-left"></i><span>Огляд</span></button>
         <span class="bc-sep">/</span>
-        <span class="bc-curr">Відключення світла · Чернівці</span>
+        <span class="bc-curr">Відключення світла · Чернівціобленерго</span>
         <div class="outage-controls ml-auto">
           <label class="inline-select">
             <span>Ваша група:</span>
@@ -980,7 +1057,7 @@
                 <span class="arch-mini-sub" id="hist-sum-load">Дім: — кВт·год</span>
               </div>
               <div class="arch-mini">
-                <span class="arch-mini-lbl">🚗 Ford / ⚡ Відкл.</span>
+                <span class="arch-mini-lbl">🔌 EV / ⚡ Відкл.</span>
                 <strong class="arch-mini-val indigo" id="hist-sum-ford">— кВт·год</strong>
                 <span class="arch-mini-sub" id="hist-sum-out">Відкл.: —</span>
               </div>
@@ -993,7 +1070,7 @@
               <span id="hist-leg-day">☀️ День (4.32 грн)</span>
               <span id="hist-leg-night">🌙 Ніч (2.16 грн)</span>
             </div>
-            <div class="muted" id="hist-ev-savings-line" style="font-size:12px;margin-top:8px;">🚗 Ford: — кВт·год · Економія vs бензин: — грн</div>
+            <div class="muted" id="hist-ev-savings-line" style="font-size:12px;margin-top:8px;">🔌 EV: — кВт·год · Економія vs бензин: — грн</div>
           </div>
         </div>
 
@@ -1012,10 +1089,10 @@
           <div class="reui-frame"><div class="reui-card kpi-card">
             <div class="kpi-top"><span class="kpi-label">Записів погоди (10хв)</span><span class="icon-badge amber"><i data-lucide="cloud-sun"></i></span></div>
             <div class="kpi-main"><span class="kpi-value" id="hist-cnt-weather">—</span></div>
-            <div class="kpi-footer"><span>Місто</span><span>Чернівці</span></div>
+            <div class="kpi-footer"><span>Місто</span><span class="w-city">—</span></div>
           </div></div>
           <div class="reui-frame"><div class="reui-card kpi-card">
-            <div class="kpi-top"><span class="kpi-label">Зарядка Ford · сесій / точок</span><span class="icon-badge violet"><i data-lucide="plug-zap"></i></span></div>
+            <div class="kpi-top"><span class="kpi-label">Зарядки EV · сесій / точок</span><span class="icon-badge violet"><i data-lucide="plug-zap"></i></span></div>
             <div class="kpi-main"><span class="kpi-value" id="hist-cnt-ev">—</span></div>
             <div class="kpi-footer"><span>Пристрій</span><span class="mono" id="hist-ev-ip">—</span></div>
           </div></div>
@@ -1057,7 +1134,7 @@
                 <span class="arch-mini-sub" id="hp-weather">Погода: —</span>
               </div>
               <div class="arch-mini">
-                <span class="arch-mini-lbl">🚗 Зарядка Ford</span>
+                <span class="arch-mini-lbl">🔌 Зарядки EV</span>
                 <strong class="arch-mini-val indigo" id="hp-ford-kwh">— кВт·год</strong>
                 <span class="arch-mini-sub" id="hp-ford-sub">—</span>
               </div>
@@ -1105,7 +1182,7 @@
 
         <div class="reui-frame">
           <div class="reui-card">
-            <div class="card-head"><div class="card-title">Сесії «Зарядка Ford» за цей день</div></div>
+            <div class="card-head"><div class="card-title">Сесії зарядок EV за цей день</div></div>
             <div id="hp-ev-sessions" class="muted" style="font-size:13px;">Сесій зарядки в цей день не було.</div>
           </div>
         </div>
@@ -1138,31 +1215,35 @@
       </div>
       <div class="reui-frame"><div class="reui-card">
         <form id="settings-form" class="settings-grid">
-          <label>Deye IP <input name="deye_ip" type="text" /></label>
+          <label>Deye IP <input name="deye_ip" type="text" placeholder="192.168.x.x" /></label>
           <label>Deye Logger SN <input name="deye_logger_sn" type="number" /></label>
           <label>Ліміт потужності (Вт) <input name="deye_max_power_w" type="number" /></label>
           <label>Ємність батареї (кВт·год) <input name="deye_battery_capacity_kwh" type="number" step="0.1" /></label>
-          <label>Зарядка Ford · IP <input name="ev_ip" type="text" /></label>
-          <label>Зарядка Ford · ціль сесії (кВт·год) <input name="ev_target_kwh" type="number" step="1" /></label>
+          <label>Зарядка 1 · Назва <input name="ev_name" type="text" placeholder="Зарядка 1" /></label>
+          <label>Зарядка 1 · IP <input name="ev_ip" type="text" placeholder="192.168.x.x" /></label>
+          <label>Зарядка 1 · ціль сесії (кВт·год) <input name="ev_target_kwh" type="number" step="1" /></label>
           <label>Tuya Device ID <input name="tuya_device_id" type="text" placeholder="Із Smart Life / tinytuya" /></label>
           <label>Tuya Local Key <input name="tuya_local_key" type="password" placeholder="16-символьний ключ" /></label>
           <label>Tuya Protocol Version <input name="tuya_version" type="text" placeholder="3.3 / 3.4 / 3.5" /></label>
           <label>Tuya Switch DPS (увімк/вимк) <input name="tuya_switch_dps" type="text" placeholder="18 (або 1 / 101)" /></label>
           <div class="full tg-settings-sep">
             <div class="tg-settings-head">
-              <strong>Зарядка BMW (2-га станція Tuya)</strong>
+              <strong>Зарядка 2 (друга станція Tuya, опційно)</strong>
             </div>
           </div>
-          <label class="tg-check"><input name="ev2_enabled" type="checkbox" /> <span>Увімкнути моніторинг та керування «Зарядка BMW»</span></label>
-          <label>Зарядка BMW · Назва <input name="ev2_name" type="text" /></label>
-          <label>Зарядка BMW · IP <input name="ev2_ip" type="text" /></label>
-          <label>BMW · Tuya Device ID <input name="ev2_tuya_device_id" type="text" /></label>
-          <label>BMW · Tuya Local Key <input name="ev2_tuya_local_key" type="password" placeholder="16-символьний ключ" /></label>
+          <label class="tg-check"><input name="ev2_enabled" type="checkbox" /> <span>Увімкнути моніторинг та керування другою зарядкою</span></label>
+          <label>Зарядка 2 · Назва <input name="ev2_name" type="text" placeholder="Зарядка 2" /></label>
+          <label>Зарядка 2 · IP <input name="ev2_ip" type="text" placeholder="192.168.x.x" /></label>
+          <label>Зарядка 2 · Tuya Device ID <input name="ev2_tuya_device_id" type="text" /></label>
+          <label>Зарядка 2 · Tuya Local Key <input name="ev2_tuya_local_key" type="password" placeholder="16-символьний ключ" /></label>
           <label>Тариф День (грн/кВт·год) <input name="tariff_day_uah" type="number" step="0.01" /></label>
           <label>Тариф Ніч 23–07 (грн/кВт·год) <input name="tariff_night_uah" type="number" step="0.01" /></label>
-          <label>Витрата Ford (кВт·год/100 км) <input name="ev_consumption_kwh_per_100km" type="number" step="0.5" /></label>
+          <label>Витрата електромобіля (кВт·год/100 км) <input name="ev_consumption_kwh_per_100km" type="number" step="0.5" /></label>
           <label>Еквів. витрата бензину (л/100 км) <input name="ice_fuel_l_per_100km" type="number" step="0.5" /></label>
           <label>Ціна бензину (грн/л) <input name="ice_fuel_price_uah" type="number" step="0.5" /></label>
+          <label>Резерв АКБ для прогнозу (%) <input name="battery_reserve_soc" type="number" min="0" max="90" /></label>
+          <label>Вартість станції (грн, для окупності) <input name="station_cost_uah" type="number" min="0" step="100" /></label>
+          <label>Нагадування до відключення (хв, 0 — вимк.) <input name="outage_reminder_min" type="number" min="0" max="360" /></label>
           <label>Сповіщення: низький SOC (%) <input name="alert_low_soc" type="number" /></label>
           <label>Сповіщення: перевантаження (Вт) <input name="alert_overload_w" type="number" /></label>
           <label class="full">PhoneBox Webhook URL (опційно) <input name="phonebox_webhook_url" type="text" placeholder="http://127.0.0.1:8765/api/webhook/..." /></label>
@@ -1179,8 +1260,9 @@
           <label class="full">Mini App HTTPS URL <input name="tg_webapp_url" type="text" placeholder="https://energy.example.com" /></label>
           <label class="tg-check"><input name="tg_auth_required_external" type="checkbox" /> <span>Вимагати Telegram-авторизацію для доступу з інтернету</span></label>
           <label class="tg-check"><input name="tg_notify_outage" type="checkbox" /> <span>Push: зникло / з'явилося світло, напруга та зміни графіка</span></label>
+          <label class="tg-check"><input name="tg_notify_outage_reminder" type="checkbox" /> <span>Push: нагадування перед відключенням за графіком із прогнозом запасу АКБ</span></label>
           <label class="tg-check"><input name="tg_notify_battery" type="checkbox" /> <span>Push: низький заряд АКБ та перевантаження дому</span></label>
-          <label class="tg-check"><input name="tg_notify_ev" type="checkbox" /> <span>Push: події «Зарядка Ford» та спрацювання таймерів</span></label>
+          <label class="tg-check"><input name="tg_notify_ev" type="checkbox" /> <span>Push: події зарядок EV та спрацювання таймерів</span></label>
           <label class="tg-check"><input name="tg_quiet_hours_enabled" type="checkbox" /> <span>Тихий режим вночі (без звуку для некритичних Push)</span></label>
           <label>Тихий режим · початок <input name="tg_quiet_start" type="time" /></label>
           <label>Тихий режим · кінець <input name="tg_quiet_end" type="time" /></label>

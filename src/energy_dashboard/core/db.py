@@ -157,7 +157,7 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_ev_timers_status_ts ON ev_timers(status, trigger_at);
             """
         )
-        # Safe additive migrations for multi-charger support (Ford + BMW)
+        # Safe additive migrations for multi-charger support (charger slots "ford"/"bmw")
         for tbl in ("ev_sessions", "ev_samples", "ev_timers"):
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
             if "charger_id" not in cols:
@@ -221,6 +221,12 @@ def validate_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("poll_interval_sec: допустимо 3..3600 с")
     if "outage_group" in clean and not 1 <= clean["outage_group"] <= 12:
         raise ValueError("outage_group: допустимо 1..12")
+    if "battery_reserve_soc" in clean and not 0 <= clean["battery_reserve_soc"] <= 90:
+        raise ValueError("battery_reserve_soc: допустимо 0..90 %")
+    if "outage_reminder_min" in clean and not 0 <= clean["outage_reminder_min"] <= 360:
+        raise ValueError("outage_reminder_min: допустимо 0..360 хв")
+    if "station_cost_uah" in clean and clean["station_cost_uah"] < 0:
+        raise ValueError("station_cost_uah: не може бути від'ємною")
     if "db_raw_retention_days" in clean and not 0 <= clean["db_raw_retention_days"] <= 3650:
         raise ValueError("db_raw_retention_days: допустимо 0..3650")
     return clean
@@ -511,6 +517,12 @@ def log_alert(ts: int, level: str, code: str, title: str, message: str) -> int:
             (ts, level, code, title, message),
         )
         return int(cur.lastrowid)
+
+
+def alert_code_exists(code: str, since_ts: int = 0) -> bool:
+    with get_conn() as conn:
+        row = conn.execute("SELECT 1 FROM alerts_log WHERE code = ? AND ts >= ? LIMIT 1", (code, since_ts)).fetchone()
+    return row is not None
 
 
 def resolve_alert_by_code(code: str, resolved_at: int) -> None:

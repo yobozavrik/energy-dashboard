@@ -118,8 +118,8 @@ class TelegramBotWorker:
             "setMyCommands",
             {
                 "commands": [
-                    {"command": "status", "description": "Зведення: Сонце, АКБ, Мережа, Зарядка Ford"},
-                    {"command": "ev", "description": "Керування «Зарядка Ford» (УВІМК/ВИМК, А, таймер)"},
+                    {"command": "status", "description": "Зведення: Сонце, АКБ, Мережа, зарядки EV"},
+                    {"command": "ev", "description": "Керування зарядками EV (УВІМК/ВИМК, А, таймер)"},
                     {"command": "outages", "description": "Графік відключень (Група 2: сьогодні + завтра)"},
                     {"command": "alerts", "description": "Останні події та тривоги"},
                     {"command": "start", "description": "Меню та запуск Mini App"},
@@ -177,7 +177,7 @@ class TelegramBotWorker:
             c_ev = chargers.get(cid)
             if not c_ev:
                 continue
-            cname = html.escape(str(c_ev.get("name") or ("Зарядка Ford" if cid == "ford" else "Зарядка BMW")))
+            cname = html.escape(str(c_ev.get("name") or ("Зарядка 1" if cid == "ford" else "Зарядка 2")))
             if bool(c_ev.get("online")):
                 sw = c_ev.get("switch_state")
                 sw_txt = "УВІМК" if sw is True else ("ВИМК" if sw is False else "—")
@@ -192,7 +192,7 @@ class TelegramBotWorker:
                 lines.append(f"🔌 <b>{cname}:</b> не в мережі")
 
         if w.get("ok"):
-            lines.append(f"🌤 <b>Чернівці:</b> {w.get('temp_c', '—')} °C, {html.escape(str(w.get('desc') or ''))}")
+            lines.append(f"🌤 <b>{html.escape(str(w.get('city') or 'Погода'))}:</b> {w.get('temp_c', '—')} °C, {html.escape(str(w.get('desc') or ''))}")
 
         if out.get("ok"):
             nxt_txt = out.get("next_text") or ""
@@ -216,7 +216,7 @@ class TelegramBotWorker:
         st = self._get_state()
         chargers = st.get("ev_chargers") or {}
         ev = chargers.get(charger_id) or (st.get("ev") if charger_id == "ford" else {}) or {}
-        cname = html.escape(str(ev.get("name") or ("Зарядка Ford" if charger_id == "ford" else "Зарядка BMW")))
+        cname = html.escape(str(ev.get("name") or ("Зарядка 1" if charger_id == "ford" else "Зарядка 2")))
         ip = html.escape(str(ev.get("ip") or "—"))
         if not ev.get("online"):
             return f"🔌 <b>{cname} зараз не в мережі.</b>\nПеревірте живлення пристрою <code>{ip}</code>."
@@ -252,11 +252,17 @@ class TelegramBotWorker:
 
     def _ev_keyboard(self, webapp_url: str, charger_id: str = "ford") -> Dict[str, Any]:
         cid = "bmw" if charger_id == "bmw" else "ford"
+        try:
+            s = db.get_all_settings()
+        except Exception:
+            s = {}
+        n1 = str(s.get("ev_name") or "Зарядка 1")
+        n2 = str(s.get("ev2_name") or "Зарядка 2")
+        sel_row = [{"text": f"{'✅ ' if cid == 'ford' else ''}🔌 {n1}", "callback_data": "ev:sel:ford"}]
+        if s.get("ev2_enabled", False):
+            sel_row.append({"text": f"{'✅ ' if cid == 'bmw' else ''}🔌 {n2}", "callback_data": "ev:sel:bmw"})
         rows: List[List[Dict[str, Any]]] = [
-            [
-                {"text": f"{'✅ ' if cid == 'ford' else ''}🚗 Ford", "callback_data": "ev:sel:ford"},
-                {"text": f"{'✅ ' if cid == 'bmw' else ''}🚙 BMW", "callback_data": "ev:sel:bmw"},
-            ],
+            sel_row,
             [
                 {"text": "▶ Увімкнути", "callback_data": f"ev:{cid}:on"},
                 {"text": "⏹ Вимкнути", "callback_data": f"ev:{cid}:off"},
@@ -286,7 +292,7 @@ class TelegramBotWorker:
         rows.append(
             [
                 {"text": "📊 Зведення", "callback_data": "cmd:status"},
-                {"text": "🔌 Зарядки EV (Ford / BMW)", "callback_data": "cmd:ev"},
+                {"text": "🔌 Зарядки EV", "callback_data": "cmd:ev"},
             ]
         )
         rows.append(
@@ -400,7 +406,7 @@ class TelegramBotWorker:
             if cmd in ("/start", "/menu", ""):
                 txt = (
                     "<b>⚡ Home Energy Dashboard</b>\n"
-                    "Моніторинг Deye SUN-6K (Read-Only), керування «Зарядка Ford» та графіки відключень Чернівців."
+                    "Моніторинг Deye SUN-6K (Read-Only), керування зарядками EV та графіки відключень."
                 )
                 await asyncio.to_thread(
                     self._api,

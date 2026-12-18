@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from .core import db
+from .core import forecast as fc
 from .core.alerts import AlertEngine
 from .core.config import BACKUP_DIR, LOG_FILE, WEB_DIR
 from .core.logging_setup import _BOT_TOKEN_RE, get_logger
@@ -36,8 +37,8 @@ logger = get_logger()
 
 deye_collector = DeyeCollector()
 ev_collectors: Dict[str, EvCollector] = {
-    "ford": EvCollector(charger_id="ford", label="Зарядка Ford", settings_prefix=""),
-    "bmw": EvCollector(charger_id="bmw", label="Зарядка BMW", settings_prefix="ev2_"),
+    "ford": EvCollector(charger_id="ford", label="Зарядка 1", settings_prefix=""),
+    "bmw": EvCollector(charger_id="bmw", label="Зарядка 2", settings_prefix="ev2_"),
 }
 ev_collector = ev_collectors["ford"]
 weather_collector = WeatherCollector()
@@ -48,12 +49,12 @@ alert_engine = AlertEngine()
 latest_state: Dict[str, Any] = {
     "ts": int(time.time()),
     "deye": {"online": False},
-    "ev": {"charger_id": "ford", "name": "Зарядка Ford", "online": False, "status_label": "Ініціалізація..."},
+    "ev": {"charger_id": "ford", "name": "Зарядка 1", "online": False, "status_label": "Ініціалізація..."},
     "ev_chargers": {
-        "ford": {"charger_id": "ford", "name": "Зарядка Ford", "online": False, "status_label": "Ініціалізація..."},
-        "bmw": {"charger_id": "bmw", "name": "Зарядка BMW", "online": False, "status_label": "Ініціалізація..."},
+        "ford": {"charger_id": "ford", "name": "Зарядка 1", "online": False, "status_label": "Ініціалізація..."},
+        "bmw": {"charger_id": "bmw", "name": "Зарядка 2", "online": False, "status_label": "Ініціалізація..."},
     },
-    "weather": {"ok": False, "city": "Чернівці"},
+    "weather": {"ok": False, "city": ""},
     "outages": {"ok": False, "group_id": 1},
     "alerts": [],
     "settings_public": {},
@@ -64,6 +65,69 @@ _last_weather_save_ts = 0
 _ev_deferred_until_100: Dict[str, bool] = {"ford": False, "bmw": False}
 _ev_guard_last_off_ts: Dict[str, int] = {"ford": 0, "bmw": 0}
 _deye_full_streak = 0
+_profile_cache: Dict[str, Any] = {"ts": 0, "data": {}}
+_recent_cache: Dict[str, Any] = {"ts": 0, "data": {"house_w": None, "bat_w": None, "minutes": 0}}
+_outage_reminded: Set[str] = set()
+
+
+def _forecast_inputs(now: int) -> tuple:
+    """History-based inputs for the forecast, cached (profile 10 min, recent average 60 s)."""
+    if now - int(_profile_cache["ts"]) >= 600:
+        try:
+            _profile_cache["data"] = fc.load_hourly_profile()
+        except Exception as exc:
+            logger.warning("Load profile failed: %s", exc)
+        _profile_cache["ts"] = now
+    if now - int(_recent_cache["ts"]) >= 60:
+        try:
+            _recent_cache["data"] = fc.load_recent_avg()
+        except Exception as exc:
+            logger.warning("Recent average failed: %s", exc)
+        _recent_cache["ts"] = now
+    return _profile_cache["data"], _recent_cache["data"]
+
+
+def _ev_power_total(ev_results: Dict[str, Dict[str, Any]]) -> float:
+    return sum(float(r.get("power_w") or 0.0) for r in ev_results.values() if r.get("online"))
+
+
+def _maybe_remind_outage(forecast: Dict[str, Any], settings: Dict[str, Any], now: int) -> None:
+    """Telegram reminder N minutes before the next scheduled outage, with the battery forecast."""
+    lead = int(settings.get("outage_reminder_min", 45) or 0)
+    if lead <= 0 or not settings.get("tg_notify_outage_reminder", True) or not forecast.get("ok"):
+        return
+    for o in forecast.get("outages") or []:
+        if o["ongoing"] or o["kind"] != "off" or o["starts_in_min"] > lead:
+            continue
+        key = str(o["start_ts"])
+        if key in _outage_reminded:
+            continue
+        if db.alert_code_exists(f"outage_reminder_{key}", now - 86400):
+            _outage_reminded.add(key)  # already sent before a restart
+            continue
+        _outage_reminded.add(key)
+        a = forecast["autonomy"]
+        if o["enough"]:
+            verdict = f"✅ Запасу АКБ вистачить: потрібно ~{o['need_kwh']} кВт·год, доступно {o['available_kwh']} кВт·год."
+            level = "info"
+        else:
+            verdict = (
+                f"⚠️ Може не вистачити: потрібно ~{o['need_kwh']} кВт·год, доступно {o['available_kwh']} кВт·год. "
+                f"Бажано зарядити АКБ до {o['required_soc']}%."
+            )
+            level = "warn"
+        title = f"⏰ Відключення о {o['label'].split('–')[0]} (через {o['starts_in_min']} хв)"
+        msg = (
+            f"За графіком: {o['label']} ({o['duration_text']}).\n"
+            f"АКБ {a['soc']}% · резерв {a['reserve_soc']}% · запас ходу {a['text_now']} при {a['house_now_w']} Вт.\n"
+            f"{verdict}"
+        )
+        db.log_alert(now, level, f"outage_reminder_{key}", title, msg)
+        tg_bot.enqueue_notification("outage", level, title, msg)
+        logger.info("Outage reminder sent for %s", o["label"])
+    for k in list(_outage_reminded):
+        if int(k) < now - 86400:
+            _outage_reminded.discard(k)
 
 
 def _norm_charger(charger_id: str) -> str:
@@ -129,7 +193,7 @@ def _bot_ev_set_power(settings: Dict[str, Any], turn_on: bool, charger_id: str =
     else:
         busy_name = _other_charger_busy(cid)
         if busy_name:
-            return {"ok": False, "error": f"Зараз активна {busy_name} — одночасна зарядка Ford і BMW заборонена."}
+            return {"ok": False, "error": f"Зараз активна {busy_name} — одночасна робота двох зарядок заборонена."}
         if _ev_guard_enabled(settings, cid):
             ready, reason = _is_deye_battery_ready(latest_state.get("deye") or {})
             if not ready:
@@ -301,6 +365,22 @@ async def _poll_loop() -> None:
                 ev_r["deferred_until_100"] = _ev_deferred_until_100[cid]
                 ev_r["guard_reason"] = "" if deye_ready else guard_reason
 
+            profile, recent = _forecast_inputs(now)
+            forecast_res = fc.compute_forecast(
+                deye_res,
+                settings,
+                outage_res,
+                deye_collector.get_config(),
+                profile,
+                recent,
+                ev_power_w=_ev_power_total(ev_results),
+            )
+            energy_mix = fc.compute_today_mix(deye_res) if deye_res.get("online") else {"ok": False}
+            try:
+                _maybe_remind_outage(forecast_res, settings, now)
+            except Exception as exc:
+                logger.warning("Outage reminder error: %s", exc)
+
             if deye_res.get("online") and (now - _last_db_save_ts >= 10):
                 db.insert_deye_sample(deye_res)
                 _last_db_save_ts = now
@@ -317,6 +397,8 @@ async def _poll_loop() -> None:
                     "weather": weather_res,
                     "outages": outage_res,
                     "host": host_res,
+                    "forecast": forecast_res,
+                    "energy_mix": energy_mix,
                     "alerts": active_alerts,
                     "settings_public": _public_settings(settings),
                 }
@@ -477,6 +559,19 @@ def api_live():
     return latest_state
 
 
+@app.get("/api/forecast")
+def api_forecast():
+    return latest_state.get("forecast") or {"ok": False, "reason": "Ще немає даних"}
+
+
+@app.get("/api/economics")
+def api_economics():
+    s = db.get_all_settings()
+    eco = fc.compute_economics(db.get_daily_stats(days=3650), s)
+    eco["today_mix"] = latest_state.get("energy_mix") or {"ok": False}
+    return eco
+
+
 @app.get("/api/weather")
 def api_weather():
     return weather_collector.get_detailed()
@@ -625,7 +720,7 @@ async def api_ev_control(payload: Dict[str, Any]):
             return {
                 "ok": False,
                 "charger_id": cid,
-                "error": f"Зараз активна {busy_name} — одночасна зарядка Ford і BMW заборонена.",
+                "error": f"Зараз активна {busy_name} — одночасна робота двох зарядок заборонена.",
             }
         if _ev_guard_enabled(settings, cid) and not payload.get("force"):
             ready, reason = _is_deye_battery_ready(latest_state.get("deye") or {})

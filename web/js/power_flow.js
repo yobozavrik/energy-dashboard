@@ -13,6 +13,11 @@
     return document.getElementById(id);
   }
 
+  function evLbl(cid) {
+    if (typeof window.evName === "function") return window.evName(cid);
+    return cid === "bmw" ? "Зарядка 2" : "Зарядка 1";
+  }
+
   function setTxt(id, value) {
     const node = el(id);
     if (node) node.textContent = value;
@@ -146,7 +151,7 @@
           <text id="pf-house-sub" x="220" y="247" text-anchor="middle" class="pf-iso-mini">—% із 6 кВт</text>
         </g>
 
-        <!-- Bottom 4: Ford EV Charger -->
+        <!-- Bottom 4: EV Charger -->
         <g class="pf-node" data-route="ev">
           <rect x="266" y="162" width="80" height="88" rx="10" fill="transparent" />
           <g transform="translate(286,168)">
@@ -154,7 +159,7 @@
             <path id="pf-ico-ford-bolt" d="M18 10l-4 7h4l-1 6 5-7h-4l1-6z" fill="#64748b" />
             <path d="M10 26v5M30 26v5" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
           </g>
-          <text id="pf-ford-lbl" x="306" y="218" text-anchor="middle" class="pf-iso-lbl">Ford EV</text>
+          <text id="pf-ford-lbl" x="306" y="218" text-anchor="middle" class="pf-iso-lbl">EV</text>
           <text id="pf-ford-val" x="306" y="234" text-anchor="middle" class="pf-iso-val">—</text>
           <text id="pf-ford-iso-sub" x="306" y="247" text-anchor="middle" class="pf-iso-mini">—</text>
         </g>
@@ -279,7 +284,7 @@
           modeBadge.textContent = "Захист 24А · Черга EV";
           modeBadge.className = "reui-badge warn";
         } else if (evW >= DEADBAND_EV_W) {
-          const evTag = bothCharging ? "Ford+BMW" : (bmwW >= DEADBAND_EV_W ? "BMW" : "Ford");
+          const evTag = bothCharging ? "EV×2" : (bmwW >= DEADBAND_EV_W ? evLbl("bmw") : evLbl("ford"));
           modeBadge.textContent = `${evTag} ${fmtWatts(evW)} · Норма`;
           modeBadge.className = "reui-badge violet";
         } else {
@@ -388,7 +393,7 @@
       updateWire("house", houseOnlyW >= DEADBAND_LOAD_W, 1, "#38bdf8", houseOnlyW, false);
     }
 
-    // EV node (Ford / BMW / combined)
+    // EV node (charger 1 / charger 2 / combined)
     const chargers2 = state.ev_chargers || {};
     const evF2 = chargers2.ford || ev;
     const evB2 = chargers2.bmw || {};
@@ -399,8 +404,8 @@
       ? evB2
       : (!evF2.online && evB2.online ? evB2 : evF2);
     const evW = bothChg ? (fW2 + bW2) : (activeEv.online ? Number(activeEv.power_w || 0) : 0);
-    setTxt("pf-ford-lbl", bothChg ? "Ford+BMW" : (activeEv.charger_id === "bmw" ? "BMW EV" : "Ford EV"));
-    setTxt("pf-ford-title", bothChg ? "Зарядка Ford + BMW" : (activeEv.name || (activeEv.charger_id === "bmw" ? "Зарядка BMW" : "Зарядка Ford")));
+    setTxt("pf-ford-lbl", bothChg ? "EV×2" : evLbl(activeEv.charger_id));
+    setTxt("pf-ford-title", bothChg ? `${evLbl("ford")} + ${evLbl("bmw")}` : (activeEv.name || evLbl(activeEv.charger_id)));
     const isWait = activeEv.switch_state !== true && activeEv.deferred_until_100 === true;
     const fordBox = el("pf-ico-ford-box");
     const fordBolt = el("pf-ico-ford-bolt");
@@ -441,7 +446,7 @@
       const sCost = bothChg
         ? (Number(evF2.session_cost_uah || 0) + Number(evB2.session_cost_uah || 0))
         : Number(activeEv.session_cost_uah ?? 0);
-      setTxt("pf-day-ford", bothChg ? `${(evW / 1000).toFixed(2)} кВт · Ford+BMW` : `${(activeEv.power_kw ?? 0).toFixed(2)} кВт · ${Number(activeEv.current_a ?? 0).toFixed(1)} А`);
+      setTxt("pf-day-ford", bothChg ? `${(evW / 1000).toFixed(2)} кВт · 2 зарядки` : `${(activeEv.power_kw ?? 0).toFixed(2)} кВт · ${Number(activeEv.current_a ?? 0).toFixed(1)} А`);
       setTxt("pf-ford-sub", `Сесія: ${sKwh.toFixed(2)} кВт·г (${sCost.toFixed(0)} грн)`);
     } else {
       setTxt("pf-ford-val", "Вимк.");

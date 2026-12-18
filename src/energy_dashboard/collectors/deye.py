@@ -166,6 +166,8 @@ class DeyeCollector:
         sn = int(settings["deye_logger_sn"])
         slave = int(settings.get("deye_slave_id", 1))
         cap_kwh = float(settings.get("deye_battery_capacity_kwh", 10.0))
+        if not ip or not sn:
+            return {"online": False, "ts": ts, "ip": ip, "error": "не налаштовано (DEYE_IP / DEYE_LOGGER_SN)"}
 
         # Soft backoff when logger is recovering so we don't flood its TCP stack
         if self._next_retry_ts > ts:
@@ -239,7 +241,8 @@ class DeyeCollector:
                 bat_eta_text = f"~{max(1, int(hrs * 60))} хв до 100%" if hrs < 1 else f"~{hrs:.1f} год до 100%"
             elif bat_w > 30:
                 bat_state = "discharging"
-                usable_kwh = max(0.0, (bat_soc - 15) / 100.0 * cap_kwh)
+                reserve = int(settings.get("battery_reserve_soc", 15) or 0)
+                usable_kwh = max(0.0, (bat_soc - reserve) / 100.0 * cap_kwh)
                 hrs = usable_kwh / (bat_w / 1000.0) if bat_w > 0 else 0
                 bat_eta_text = f"~{max(1, int(hrs * 60))} хв запасу" if hrs < 1 else f"~{hrs:.1f} год запасу"
 

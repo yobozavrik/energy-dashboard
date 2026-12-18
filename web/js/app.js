@@ -117,6 +117,159 @@ function wmoToLucide(desc) {
   return "sun";
 }
 
+/* ===== Charger display names (from settings: ev_name / ev2_name) ===== */
+function evName(cid) {
+  const cfg = (typeof lastState !== "undefined" && lastState && lastState.settings_public) || {};
+  return cid === "bmw" ? (cfg.ev2_name || "Зарядка 2") : (cfg.ev_name || "Зарядка 1");
+}
+function ev2Enabled() {
+  const cfg = (typeof lastState !== "undefined" && lastState && lastState.settings_public) || {};
+  return Boolean(cfg.ev2_enabled);
+}
+
+/* ===== Forecast, freshness, energy mix & economics (P1) ===== */
+let _freshTs = 0;
+let _freshOnline = false;
+function renderFreshness(deye) {
+  _freshTs = Number(deye?.ts || 0);
+  _freshOnline = Boolean(deye?.online);
+  tickFreshness();
+}
+function tickFreshness() {
+  const el = $("pf-fresh-badge");
+  if (!el) return;
+  if (!_freshTs) { el.textContent = "—"; el.className = "reui-badge"; return; }
+  const age = Math.max(0, Math.floor(Date.now() / 1000) - _freshTs);
+  const ago = age < 60 ? `${age} с тому` : age < 3600 ? `${Math.floor(age / 60)} хв тому` : `${Math.floor(age / 3600)} год тому`;
+  const live = _freshOnline && age <= 60;
+  el.textContent = live ? `● Наживо · ${ago}` : `Застаріло · ${ago}`;
+  el.className = `reui-badge ${live ? "ok" : age <= 300 ? "warn" : "crit"}`;
+  $("ov-pf-frame")?.classList.toggle("is-stale", !live);
+}
+setInterval(tickFreshness, 1000);
+
+function setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
+function fmtKwh(v) { return v == null ? "—" : `${Number(v).toFixed(v >= 10 ? 1 : 2)} кВт·год`; }
+function fmtW(v) { if (v == null) return "—"; return v >= 1000 ? `${(v / 1000).toFixed(2)} кВт` : `${Math.round(v)} Вт`; }
+function fmtUah(v) { return v == null ? "—" : `${Math.round(Number(v)).toLocaleString("uk-UA")} грн`; }
+
+function renderForecast(fc) {
+  if (!$("fc-frame")) return;
+  if (!fc || !fc.ok) {
+    setText("fc-badge", fc?.reason || "Немає даних");
+    $("fc-badge").className = "reui-badge warn";
+    return;
+  }
+  const a = fc.autonomy, n = fc.night, c = fc.charge;
+  const autH = a.hours_now ?? 0;
+  const autCls = autH >= 6 ? "ok" : autH >= 2 ? "warn" : "crit";
+  setText("fc-badge", `АКБ ${a.soc}% · резерв ${a.reserve_soc}% · доступно ${fmtKwh(a.available_kwh)}`);
+  $("fc-badge").className = `reui-badge ${autCls}`;
+
+  setText("fc-aut-now", a.text_now);
+  $("fc-aut-now").className = `fc-val ${autCls}`;
+  setText("fc-aut-range", `Діапазон ±15 %: ${a.range_text}`);
+  setText("fc-aut-avg", a.hours_avg30 != null ? `За 30 хв (сер. ${fmtW(a.house_avg30_w)}): ${a.text_avg30}` : "За 30 хв: накопичуємо дані");
+  const barPct = Math.max(0, Math.min(100, ((a.soc - a.reserve_soc) / Math.max(1, 100 - a.reserve_soc)) * 100));
+  $("fc-aut-bar").style.width = `${barPct}%`;
+  $("fc-aut-bar").className = autCls === "ok" ? "" : autCls;
+  setText("fc-aut-note", `Дім бере ${fmtW(a.house_now_w)}${a.ev_excluded_w ? ` (без EV ${fmtW(a.ev_excluded_w)})` : ""} · сонце не враховано`);
+
+  setText("fc-night-until", `до ${n.until}`);
+  setText("fc-night-val", n.enough ? "Так" : "Ні");
+  $("fc-night-val").className = `fc-val ${n.enough ? "ok" : "crit"}`;
+  setText("fc-night-sub", `Потрібно ~${fmtKwh(n.need_kwh)} · є ${fmtKwh(n.available_kwh)}`);
+  const margin = n.margin_kwh >= 0 ? `запас ${fmtKwh(n.margin_kwh)}` : `бракує ${fmtKwh(-n.margin_kwh)}`;
+  const basis = n.profile_hours >= 12 ? `профіль споживання за ${n.profile_days} днів` : "профіль ще накопичується — за поточним навантаженням";
+  setText("fc-night-note", `${margin} · ${basis}${n.daytime_note ? " · вдень сонце ще додасть" : ""}`);
+
+  if (c.full) {
+    setText("fc-chg-now", "Заряджено");
+    $("fc-chg-now").className = "fc-val ok";
+    setText("fc-chg-avg", "АКБ 100 %");
+    setText("fc-chg-grid", "—");
+  } else {
+    setText("fc-chg-now", c.charging_now_w ? c.eta_now : "Не заряджається");
+    $("fc-chg-now").className = `fc-val ${c.charging_now_w ? "ok" : ""}`;
+    setText("fc-chg-avg", c.charging_now_w ? `Зараз ${fmtW(c.charging_now_w)} · за 30 хв: ${c.eta_avg30}` : `За 30 хв: ${c.eta_avg30}`);
+    setText("fc-chg-grid", c.grid_power_w ? `Від мережі (${c.grid_charge_a} А ≈ ${fmtW(c.grid_power_w)}): ${c.eta_grid}${c.done_at_grid ? `, до ${c.done_at_grid}` : ""}` : "Від мережі: немає даних TOU");
+  }
+  setText("fc-chg-note", c.full ? "—" : `Потрібно ${fmtKwh(c.need_kwh)} · від мережі ≈ ${fmtUah(c.grid_cost_uah)} (${c.tariff_zone}, ${c.tariff_now_uah} грн/кВт·год)`);
+
+  const headPct = fc.max_power_w ? Math.min(100, (fc.load_w / fc.max_power_w) * 100) : 0;
+  setText("fc-head-val", `+${fmtW(fc.headroom_w)}`);
+  $("fc-head-val").className = `fc-val ${headPct >= 90 ? "crit" : headPct >= 70 ? "warn" : "ok"}`;
+  setText("fc-head-sub", `Навантаження ${fmtW(fc.load_w)} з ${fmtW(fc.max_power_w)}`);
+  $("fc-head-bar").style.width = `${headPct}%`;
+  $("fc-head-bar").className = headPct >= 90 ? "crit" : headPct >= 70 ? "warn" : "";
+
+  const list = $("fc-out-list");
+  const outs = fc.outages || [];
+  if (!outs.length) {
+    list.innerHTML = `<li class="muted">Відключень за графіком попереду немає</li>`;
+  } else {
+    list.innerHTML = outs.map((o) => {
+      const cls = o.enough ? "ok" : "crit";
+      const when = o.ongoing ? "зараз" : o.starts_in_min < 60 ? `через ${o.starts_in_min} хв` : o.day;
+      const kind = o.kind === "maybe" ? " (можливе)" : "";
+      const msg = o.enough
+        ? `Вистачить: потрібно ~${o.need_kwh} кВт·год, є ${o.available_kwh}`
+        : `Може не вистачити: потрібно ~${o.need_kwh} кВт·год, є ${o.available_kwh} → зарядіть до ${o.required_soc}%`;
+      return `<li><span class="reui-badge ${cls}">${o.enough ? "✓" : "⚠"}</span>`
+        + `<span class="fc-out-when">${escHtml(o.label)} · ${escHtml(when)}${kind}</span>`
+        + `<span class="fc-out-msg">${escHtml(o.duration_text)} · ${escHtml(msg)}</span></li>`;
+    }).join("");
+  }
+}
+
+function renderEnergyMix(mix) {
+  const bar = $("eco-mix-bar");
+  if (!bar) return;
+  if (!mix || !mix.ok) {
+    setText("eco-offgrid-badge", "Немає даних");
+    setText("eco-mix-legend", "Дані з'являться після першого споживання за добу");
+    return;
+  }
+  const [s, b, g] = bar.children;
+  s.style.width = `${mix.sun_pct}%`;
+  b.style.width = `${mix.battery_pct}%`;
+  g.style.width = `${mix.grid_pct}%`;
+  setText("eco-offgrid-badge", `Без мережі сьогодні: ${Math.round(mix.offgrid_pct)} %`);
+  $("eco-offgrid-badge").className = `reui-badge ${mix.offgrid_pct >= 70 ? "ok" : mix.offgrid_pct >= 30 ? "warn" : ""}`;
+  $("eco-mix-legend").innerHTML =
+    `<span><i class="mix-sun"></i>Сонце ${escHtml(mix.sun_kwh)} кВт·год · ${escHtml(Math.round(mix.sun_pct))}%</span>`
+    + `<span><i class="mix-bat"></i>АКБ ${escHtml(mix.battery_kwh)} · ${escHtml(Math.round(mix.battery_pct))}%</span>`
+    + `<span><i class="mix-grid"></i>Мережа ${escHtml(mix.grid_kwh)} · ${escHtml(Math.round(mix.grid_pct))}%</span>`
+    + `<span>Дім усього ${escHtml(mix.load_kwh)} кВт·год</span>`;
+}
+
+let _ecoLoadedAt = 0;
+async function loadEconomics(force = false) {
+  if (!$("eco-frame")) return;
+  if (!force && Date.now() - _ecoLoadedAt < 300000) return;
+  _ecoLoadedAt = Date.now();
+  try {
+    const r = await fetch("/api/economics", { credentials: "same-origin" });
+    if (!r.ok) return;
+    const e = await r.json();
+    const put = (key, p) => {
+      setText(`eco-${key}`, fmtUah(p.saved_uah));
+      setText(`eco-${key}-k`, `${p.saved_kwh} кВт·год не куплено`);
+    };
+    put("today", e.today); put("week", e.week); put("month", e.month); put("year", e.year);
+    const pb = e.payback || {};
+    if (pb.enabled) {
+      const etaTxt = (d) => (d >= 365 ? `≈ ${(d / 365).toFixed(1)} р.` : `≈ ${d} дн.`);
+      const eta = pb.eta_days === 0 ? "окупилась 🎉" : pb.eta_days ? `${etaTxt(pb.eta_days)} (до ${pb.eta_date})` : `темп оцінимо після 7 днів даних (зараз ${pb.history_days})`;
+      setText("eco-payback", `Окупність: ${pb.pct}% (${fmtUah(pb.returned_uah)} з ${fmtUah(pb.station_cost_uah)}) · залишилось ${eta}`);
+    } else {
+      setText("eco-payback", "Окупність: вкажіть вартість станції в Налаштуваннях");
+    }
+    setText("eco-note", `за денним тарифом ${e.tariff_uah} грн/кВт·год${e.since ? ` · дані з ${e.since}` : ""}`);
+  } catch (_) { /* offline: keep previous values */ }
+}
+setInterval(() => loadEconomics(false), 60000);
+
 function fmtTime(ts) {
   return ts ? new Date(ts * 1000).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
 }
@@ -289,6 +442,10 @@ function renderState(state) {
   renderHostHealth(state.host);
 
   $("clock-sub").textContent = `Оновлено ${fmtTime(state.ts)}`;
+  renderFreshness(deye);
+  if (w.city) document.querySelectorAll(".w-city").forEach((n) => { n.textContent = w.city; });
+  renderForecast(state.forecast);
+  renderEnergyMix(state.energy_mix);
   const fordIpOct = ipTail(evFord.ip || cfg.ev_ip);
   const bmwIpOct = ipTail(evBmw.ip || cfg.ev2_ip);
   if ($("pill-deye-ip")) $("pill-deye-ip").textContent = ipTail(deye.ip || cfg.deye_ip);
@@ -300,13 +457,13 @@ function renderState(state) {
     if (evFord.online && evBmw.online) {
       const fChg = Number(evFord.power_w || 0) >= 100;
       const bChg = Number(evBmw.power_w || 0) >= 100;
-      $("pill-ev-lbl").textContent = bChg && !fChg ? "Зарядка BMW" : (fChg && !bChg ? "Зарядка Ford" : "Ford · BMW");
+      $("pill-ev-lbl").textContent = bChg && !fChg ? evName("bmw") : (fChg && !bChg ? evName("ford") : `${evName("ford")} · ${evName("bmw")}`);
       $("pill-ev-ip").textContent = bChg && !fChg ? bmwIpOct : (fChg && !bChg ? fordIpOct : `${fordIpOct}/${bmwIpOct}`);
     } else if (evBmw.online) {
-      $("pill-ev-lbl").textContent = "Зарядка BMW";
+      $("pill-ev-lbl").textContent = evName("bmw");
       $("pill-ev-ip").textContent = bmwIpOct;
     } else if (evFord.online) {
-      $("pill-ev-lbl").textContent = "Зарядка Ford";
+      $("pill-ev-lbl").textContent = evName("ford");
       $("pill-ev-ip").textContent = fordIpOct;
     } else {
       $("pill-ev-lbl").textContent = "EV офлайн";
@@ -315,15 +472,16 @@ function renderState(state) {
   }
   if ($("ev-tab-ford")) {
     $("ev-tab-ford").textContent = evFord.online && Number(evFord.power_w || 0) >= 100
-      ? `🚗 Ford · ${(Number(evFord.power_kw || 0)).toFixed(1)} кВт`
-      : `🚗 Ford${evFord.online ? "" : " (офл.)"}`;
+      ? `🔌 ${evName("ford")} · ${(Number(evFord.power_kw || 0)).toFixed(1)} кВт`
+      : `🔌 ${evName("ford")}${evFord.online ? "" : " (офл.)"}`;
     $("ev-tab-ford").classList.toggle("active", selectedEvId === "ford");
   }
   if ($("ev-tab-bmw")) {
     $("ev-tab-bmw").textContent = evBmw.online && Number(evBmw.power_w || 0) >= 100
-      ? `🚙 BMW · ${(Number(evBmw.power_kw || 0)).toFixed(1)} кВт`
-      : `🚙 BMW${evBmw.online ? "" : " (офл.)"}`;
+      ? `🔌 ${evName("bmw")} · ${(Number(evBmw.power_kw || 0)).toFixed(1)} кВт`
+      : `🔌 ${evName("bmw")}${evBmw.online ? "" : " (офл.)"}`;
     $("ev-tab-bmw").classList.toggle("active", selectedEvId === "bmw");
+    $("ev-tab-bmw").hidden = !ev2Enabled();
   }
 
   const cnt = $("alert-count");
@@ -404,13 +562,13 @@ function renderState(state) {
     $("inv-t-dc").textContent = `${deye.dc_temp ?? "—"} °C`;
   }
 
-  // Detail: EV (selected charger: Ford or BMW)
-  const evName = ev.name || (selectedEvId === "bmw" ? "Зарядка BMW" : "Зарядка Ford");
+  // Detail: EV (selected charger slot)
+  const evTitle = ev.name || evName(selectedEvId);
   const evIp = ev.ip || (selectedEvId === "bmw" ? cfg.ev2_ip : cfg.ev_ip) || "—";
   const evPort = (selectedEvId === "bmw" ? cfg.ev2_port : cfg.ev_port) || 6668;
-  if ($("ev-view-title")) $("ev-view-title").textContent = evName;
+  if ($("ev-view-title")) $("ev-view-title").textContent = evTitle;
   if ($("ev-ip-footer")) $("ev-ip-footer").textContent = `${evIp}:${evPort}`;
-  if ($("ev-ctrl-title")) $("ev-ctrl-title").textContent = `Пульт керування · ${evName}`;
+  if ($("ev-ctrl-title")) $("ev-ctrl-title").textContent = `Пульт керування · ${evTitle}`;
   if ($("ev-ctrl-desc")) $("ev-ctrl-desc").textContent = `Локальна команда Tuya (${evIp}:${evPort})`;
   $("evd-status").textContent = ev.status_label || "Офлайн";
   $("evd-mode").textContent = ev.tuya_configured
@@ -479,11 +637,11 @@ function renderState(state) {
   }
   if (gSub) {
     if (ev.guard_wait_deye_100 === false) {
-      gSub.textContent = `Захист вимкнено — ${evName} може вмикатись до 100% АКБ Deye`;
+      gSub.textContent = `Захист вимкнено — ${evTitle} може вмикатись до 100% АКБ Deye`;
     } else if (ev.guard_reason) {
       gSub.textContent = `Активний захист (24 А) · зараз: ${ev.guard_reason}`;
     } else {
-      gSub.textContent = `АКБ Deye 100% · запуск ${evName} безпечний ✓`;
+      gSub.textContent = `АКБ Deye 100% · запуск ${evTitle} безпечний ✓`;
     }
   }
   if (gQueue) {
@@ -1037,7 +1195,7 @@ async function loadGridCharts() {
       datasets: [
         { label: "З мережі (кВт·год)", data: dRows.map((d) => d.grid_buy_kwh), backgroundColor: "#0ea5e9", borderRadius: 4 },
         { label: "Сонце (кВт·год)", data: dRows.map((d) => d.pv_kwh), backgroundColor: "#f59e0b", borderRadius: 4 },
-        { label: "Зарядка Ford (кВт·год)", data: dRows.map((d) => d.ev_kwh), backgroundColor: "#a855f7", borderRadius: 4 },
+        { label: "Зарядки EV (кВт·год)", data: dRows.map((d) => d.ev_kwh), backgroundColor: "#a855f7", borderRadius: 4 },
       ],
     },
     options: baseChartOpts(),
@@ -1155,14 +1313,14 @@ async function openDayPassport(dayStr) {
         .join("")
     : `<div class="muted" style="font-size:12px;">Фактичних відключень у цей день не зафіксовано.</div>`;
 
-  // EV sessions for this day (Ford + BMW)
+  // EV sessions for this day (both chargers)
   const sessBox = $("hp-ev-sessions");
   const sess = res.ev_sessions || [];
   sessBox.innerHTML = sess.length
     ? sess
         .map(
           (e) => `<div class="arch-ev-row" style="margin-bottom:6px;">
-            <span class="reui-badge">${e.charger_id === "bmw" ? "🚙 BMW" : "🚗 Ford"}</span>
+            <span class="reui-badge">🔌 ${escHtml(evName(e.charger_id))}</span>
             <strong class="mono">${fmtTime(e.started_at)} → ${e.ended_at ? fmtTime(e.ended_at) : "активна"}</strong>
             <span><strong>${e.kwh_total} кВт·год</strong> · пік ${e.peak_kw} кВт</span>
             <strong class="emerald">${e.cost_uah} грн</strong>
@@ -1218,7 +1376,7 @@ async function loadHistorySummary() {
     const bKwh = Number(s.bmw_kwh || 0).toFixed(1);
     const bKm = Math.round(Number(s.bmw_est_km || 0));
     const bSav = Number(s.bmw_vs_ice_saved_uah || 0).toFixed(0);
-    $("hist-ev-savings-line").textContent = `🚗 Ford: ${fKwh} кВт·г (${fKm} км, +${fSav} грн) · 🚙 BMW: ${bKwh} кВт·г (${bKm} км, +${bSav} грн)`;
+    $("hist-ev-savings-line").textContent = `🔌 ${evName("ford")}: ${fKwh} кВт·г (${fKm} км, +${fSav} грн)` + (ev2Enabled() || Number(s.bmw_kwh || 0) > 0 ? ` · 🔌 ${evName("bmw")}: ${bKwh} кВт·г (${bKm} км, +${bSav} грн)` : "");
   }
 
   const listEl = $("hist-day-cards");
@@ -1240,8 +1398,8 @@ async function loadHistorySummary() {
             <div class="arch-badges">
               <span class="arch-bdg">🔌 ${gKwh.toFixed(2)} кВт·год (☀️${Number(d.day_kwh).toFixed(1)} / 🌙${Number(d.night_kwh).toFixed(1)})</span>
               <span class="arch-bdg amber">☀️ PV ${Number(d.pv_kwh || 0).toFixed(1)}</span>
-              ${Number(d.ford_kwh || 0) > 0 ? `<span class="arch-bdg indigo">🚗 Ford ${Number(d.ford_kwh).toFixed(1)}</span>` : ""}
-              ${Number(d.bmw_kwh || 0) > 0 ? `<span class="arch-bdg violet">🚙 BMW ${Number(d.bmw_kwh).toFixed(1)}</span>` : ""}
+              ${Number(d.ford_kwh || 0) > 0 ? `<span class="arch-bdg indigo">🔌 ${escHtml(evName("ford"))} ${Number(d.ford_kwh).toFixed(1)}</span>` : ""}
+              ${Number(d.bmw_kwh || 0) > 0 ? `<span class="arch-bdg violet">🔌 ${escHtml(evName("bmw"))} ${Number(d.bmw_kwh).toFixed(1)}</span>` : ""}
               ${(d.outages_count || 0) > 0 ? `<span class="arch-bdg rose">⚡ ${d.outages_count} відкл · ${d.outages_min} хв</span>` : ""}
             </div>
           </div>`;
@@ -1303,7 +1461,7 @@ async function loadAlertsHistory() {
     : `<tr><td colspan="5" class="muted">Подій поки немає.</td></tr>`;
 }
 
-const BOOL_SETTINGS = ["tg_auth_required_external", "tg_notify_outage", "tg_notify_battery", "tg_notify_ev", "tg_quiet_hours_enabled", "ev2_enabled"];
+const BOOL_SETTINGS = ["tg_auth_required_external", "tg_notify_outage", "tg_notify_outage_reminder", "tg_notify_battery", "tg_notify_ev", "tg_quiet_hours_enabled", "ev2_enabled"];
 
 async function refreshTgBotStatus() {
   const badge = $("tg-bot-status-badge");
@@ -1346,7 +1504,7 @@ $("settings-form").addEventListener("submit", async (e) => {
   const payload = {};
   for (const [k, v] of new FormData(form).entries()) {
     if (BOOL_SETTINGS.includes(k)) continue;
-    if (["deye_logger_sn", "deye_max_power_w", "alert_low_soc", "alert_overload_w"].includes(k)) payload[k] = Number(v);
+    if (["deye_logger_sn", "deye_max_power_w", "alert_low_soc", "alert_overload_w", "battery_reserve_soc", "station_cost_uah", "outage_reminder_min"].includes(k)) payload[k] = Number(v);
     else if (["deye_battery_capacity_kwh", "ev_target_kwh", "tariff_day_uah", "tariff_night_uah", "ev_consumption_kwh_per_100km", "ice_fuel_l_per_100km", "ice_fuel_price_uah"].includes(k)) payload[k] = parseFloat(v);
     else payload[k] = v;
   }
@@ -1363,6 +1521,7 @@ $("settings-form").addEventListener("submit", async (e) => {
     }
     msgEl.textContent = "Збережено ✓";
     setTimeout(refreshTgBotStatus, 1200);
+    loadEconomics(true);
   } catch (err) {
     msgEl.textContent = `Помилка мережі: ${err.message}`;
     return;
@@ -1445,8 +1604,8 @@ function updateFordDeyeBudget(amps) {
   const selKw = Number(amps) * 0.23;
   const totalKw = homeOnlyKw + otherEvKw + selKw;
   const pct = Math.min(100, Math.round((totalKw / Math.max(1, maxKw)) * 100));
-  const selLbl = selectedEvId === "bmw" ? "BMW" : "Ford";
-  const otherLbl = otherEvKw >= 0.1 ? ` + ${selectedEvId === "bmw" ? "Ford" : "BMW"} ${otherEvKw.toFixed(1)}` : "";
+  const selLbl = evName(selectedEvId);
+  const otherLbl = otherEvKw >= 0.1 ? ` + ${evName(selectedEvId === "bmw" ? "ford" : "bmw")} ${otherEvKw.toFixed(1)}` : "";
   txt.textContent = `${totalKw.toFixed(1)} / ${maxKw.toFixed(1)} кВт (Дім ${homeOnlyKw.toFixed(1)}${otherLbl} + ${selLbl} ${selKw.toFixed(1)})`;
   bar.style.width = `${pct}%`;
   bar.style.background = totalKw > maxKw * 0.9 ? "#f43f5e" : totalKw > maxKw * 0.7 ? "#f59e0b" : "#10b981";
@@ -1525,7 +1684,7 @@ async function sendEvControl(action) {
 if ($("btn-ev-power-main")) {
   $("btn-ev-power-main").addEventListener("click", () => {
     const action = $("btn-ev-power-main").dataset.nextAction || "on";
-    const question = action === "on" ? "Увімкнути «Зарядка Ford»?" : "Зупинити «Зарядка Ford»?";
+    const question = action === "on" ? `Увімкнути «${evName(selectedEvId)}»?` : `Зупинити «${evName(selectedEvId)}»?`;
     if (window.TGBridge) {
       window.TGBridge.confirm(question, () => {
         window.TGBridge.haptic("medium");
@@ -1803,4 +1962,5 @@ document.addEventListener("visibilitychange", () => {
   navigate((location.hash || "#overview").slice(1), false);
   fetch("/api/live").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) renderState(d); }).catch(() => {});
   connectWS();
+  loadEconomics(true);
 })();

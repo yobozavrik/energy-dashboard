@@ -171,7 +171,7 @@ class AlertEngine:
         # 6. EV charger events (ONLY real charging start/finish — never Wi-Fi flap or 0.0 kWh)
         for ev_item in (ev_list if ev_list is not None else [ev]):
             cid = str(ev_item.get("charger_id") or "ford")
-            cname = str(ev_item.get("name") or "Зарядка Ford")
+            cname = str(ev_item.get("name") or "Зарядка EV")
             ev_event = ev_item.get("event")
             if ev_event == "ev_charging_started":
                 pw = float(ev_item.get("power_kw") or 0.0)

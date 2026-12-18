@@ -15,13 +15,14 @@ LOG_FILE = LOGS_DIR / "energy.log"
 load_dotenv(BASE_DIR / ".env")
 
 DEFAULT_SETTINGS = {
-    "deye_ip": os.getenv("DEYE_IP", "192.168.0.122"),
+    "deye_ip": os.getenv("DEYE_IP", ""),
     "deye_port": int(os.getenv("DEYE_PORT", "8899")),
     "deye_logger_sn": int(os.getenv("DEYE_LOGGER_SN", "0")),
     "deye_slave_id": int(os.getenv("DEYE_SLAVE_ID", "1")),
     "deye_max_power_w": int(os.getenv("DEYE_MAX_POWER_W", "6000")),
     "deye_battery_capacity_kwh": float(os.getenv("DEYE_BATTERY_CAPACITY_KWH", "10.0")),
-    "ev_ip": os.getenv("EV_IP", "192.168.0.131"),
+    "ev_name": os.getenv("EV_NAME", "Зарядка 1"),
+    "ev_ip": os.getenv("EV_IP", ""),
     "ev_port": int(os.getenv("EV_PORT", "6668")),
     "ev_target_kwh": float(os.getenv("EV_TARGET_KWH", "30.0")),
     "ev_wait_deye_100": True,
@@ -29,10 +30,10 @@ DEFAULT_SETTINGS = {
     "tuya_local_key": os.getenv("TUYA_LOCAL_KEY", ""),
     "tuya_version": os.getenv("TUYA_VERSION", "3.5"),
     "tuya_switch_dps": os.getenv("TUYA_SWITCH_DPS", "18"),
-    # Second EV charger (BMW)
-    "ev2_enabled": True,
-    "ev2_name": os.getenv("EV2_NAME", "Зарядка BMW"),
-    "ev2_ip": os.getenv("EV2_IP", "192.168.0.142"),
+    # Second EV charger (optional)
+    "ev2_enabled": os.getenv("EV2_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on"),
+    "ev2_name": os.getenv("EV2_NAME", "Зарядка 2"),
+    "ev2_ip": os.getenv("EV2_IP", ""),
     "ev2_port": int(os.getenv("EV2_PORT", "6668")),
     "ev2_target_kwh": float(os.getenv("EV2_TARGET_KWH", "30.0")),
     "ev2_wait_deye_100": True,
@@ -51,7 +52,7 @@ DEFAULT_SETTINGS = {
     "alert_grid_v_high": float(os.getenv("ALERT_GRID_V_HIGH", "248.0")),
     "phonebox_webhook_url": os.getenv("PHONEBOX_WEBHOOK_URL", ""),
     "poll_interval_sec": int(os.getenv("POLL_INTERVAL_SEC", "5")),
-    "outage_group": int(os.getenv("OUTAGE_GROUP", "2")),
+    "outage_group": int(os.getenv("OUTAGE_GROUP", "1")),
     # Telegram Bot & Mini App
     "tg_bot_token": os.getenv("TG_BOT_TOKEN", ""),
     "tg_allowed_user_ids": os.getenv("TG_ALLOWED_USER_IDS", ""),
@@ -63,6 +64,11 @@ DEFAULT_SETTINGS = {
     "tg_quiet_hours_enabled": True,
     "tg_quiet_start": "23:00",
     "tg_quiet_end": "07:00",
+    # Forecast & analytics
+    "battery_reserve_soc": int(os.getenv("BATTERY_RESERVE_SOC", "15")),
+    "station_cost_uah": float(os.getenv("STATION_COST_UAH", "0")),
+    "outage_reminder_min": int(os.getenv("OUTAGE_REMINDER_MIN", "45")),
+    "tg_notify_outage_reminder": True,
     "db_raw_retention_days": 30,
     "db_auto_backup_enabled": True,
     "db_auto_backup_tg": True,

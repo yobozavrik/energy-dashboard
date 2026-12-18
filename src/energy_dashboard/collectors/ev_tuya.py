@@ -144,7 +144,7 @@ def _parse_dps_dict(dps: Dict[str, Any], dp6_fresh: bool = True) -> Dict[str, An
 
 
 class EvCollector:
-    def __init__(self, charger_id: str = "ford", label: str = "Зарядка Ford", settings_prefix: str = "") -> None:
+    def __init__(self, charger_id: str = "ford", label: str = "Зарядка 1", settings_prefix: str = "") -> None:
         self.charger_id = charger_id
         self.label = label
         self.settings_prefix = settings_prefix
@@ -181,7 +181,7 @@ class EvCollector:
         if not p:
             return {
                 "enabled": True,
-                "name": self.label,
+                "name": str(settings.get("ev_name") or self.label),
                 "ip": str(settings.get("ev_ip") or ""),
                 "port": int(settings.get("ev_port") or 6668),
                 "dev_id": str(settings.get("tuya_device_id") or "").strip(),
